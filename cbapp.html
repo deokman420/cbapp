@@ -63,7 +63,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="CB App" />
     <meta name="application-name" content="CB App" />
-    <!-- CB App v4.8.0 — 2026-10-22. See CHANGELOG.md for release history. -->
+    <!-- CB App v4.8.1 — 2026-12-20. See CHANGELOG.md for release history. -->
 
     <!-- ORIENTATION — read this before editing. Written for whoever opens this
          file with no memory of it, which is usually an AI agent starting cold.
@@ -2021,6 +2021,37 @@
         animation: status-in 0.18s ease-out;
       }
 
+      /* Undo sits just under the toast, in the same column, so the two read
+         as one message stack rather than two places to look. */
+      #undo-bar {
+        position: fixed;
+        top: 60px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 2500;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 8px 6px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--bg-card);
+        color: var(--text);
+        font-family: var(--font);
+        font-size: 0.85rem;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        max-width: calc(100% - 24px);
+        box-sizing: border-box;
+      }
+
+      #undo-bar[hidden] {
+        display: none;
+      }
+
+      #search-replace.active ~ #undo-bar {
+        top: 118px;
+      }
+
       /* The search panel occupies the same top-centre slot; drop the toast
          below it rather than letting the two stack on top of each other. */
       #search-replace.active ~ #status {
@@ -3604,7 +3635,8 @@
          auto the box stretches to fill the gap between them. */
       body.mobile-ui #locked-banner,
       body.mobile-ui #save-warning,
-      body.mobile-ui #origin-notice {
+      body.mobile-ui #origin-notice,
+      body.mobile-ui #stale-tab-notice {
         top: auto;
         bottom: calc(108px + env(safe-area-inset-bottom) + var(--keyboard-inset));
         left: 12px;
@@ -3614,7 +3646,8 @@
       /* Same corner as the lock banner. The two never show together: this one
          is for an open session with no passphrase, that one is for a locked
          session. [hidden] has to beat the display rule below — see .calc-panel. */
-      #origin-notice {
+      #origin-notice,
+      #stale-tab-notice {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -3635,15 +3668,33 @@
         box-sizing: border-box;
       }
 
-      #origin-notice[hidden] {
+      #origin-notice[hidden],
+      #stale-tab-notice[hidden] {
         display: none;
       }
 
-      #origin-notice p {
+      /* Above the origin notice: losing writes outranks a nudge. */
+      #stale-tab-notice {
+        z-index: 1201;
+        border-color: var(--danger, var(--orange));
+      }
+
+      /* v4.8.1: on a phone both notices sit at the bottom, exactly where the
+         open toolbar sheet is, and covered its Import / Backup / Protect /
+         Theme row. While the sheet is open the toolbar is what the user is
+         reaching for; the notices come back when it closes. */
+      body.nav-sheet-open #origin-notice,
+      body.nav-sheet-open #stale-tab-notice {
+        display: none;
+      }
+
+      #origin-notice p,
+      #stale-tab-notice p {
         margin: 0;
       }
 
-      #origin-notice .origin-notice-actions {
+      #origin-notice .origin-notice-actions,
+      #stale-tab-notice .origin-notice-actions {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
@@ -4757,6 +4808,17 @@
         bottom: calc(70px + env(safe-area-inset-bottom) + var(--keyboard-inset));
       }
 
+      /* Above the toast, which is at 70px on a phone. */
+      body.mobile-ui #undo-bar {
+        top: auto;
+        bottom: calc(118px + env(safe-area-inset-bottom) + var(--keyboard-inset));
+      }
+
+      body.mobile-ui #search-replace.active ~ #undo-bar {
+        top: auto;
+        bottom: calc(196px + env(safe-area-inset-bottom) + var(--keyboard-inset));
+      }
+
       body.mobile-ui #search-replace.active ~ #status {
         top: auto;
         bottom: calc(148px + env(safe-area-inset-bottom) + var(--keyboard-inset));
@@ -5076,6 +5138,12 @@
       </div>
       <div id="minimized-bar" aria-label="Minimized windows"></div>
       <p id="status" role="status" aria-live="polite"></p>
+      <!-- v4.8.1: closing a window and clearing a note were one click and
+           permanent, saved 80ms later. This bar holds them for UNDO_MS. -->
+      <div id="undo-bar" role="status" aria-live="polite" hidden>
+        <span id="undo-bar-text"></span>
+        <button type="button" id="undo-bar-button" onclick="undoLastAction()">Undo</button>
+      </div>
       <!-- The one in-app alert card: countdowns and calendar reminders both land
            here. Persists until dismissed; replaces the OS notification the timer
            used to fire. Icon, title, detail and the extra actions are all filled
@@ -5113,6 +5181,16 @@
         <div class="origin-notice-actions">
           <button type="button" id="origin-notice-protect" onclick="protectFromOriginNotice()">Set a passphrase</button>
           <button type="button" id="origin-notice-dismiss" onclick="dismissOriginNotice()">Not now</button>
+        </div>
+      </div>
+      <!-- v4.8.1: another tab (or another copy of this file, on file://) wrote
+           the session. This tab stops saving until the user picks a side —
+           before this, the two tabs silently overwrote each other. -->
+      <div id="stale-tab-notice" class="corner-notice" role="alert" hidden>
+        <p>CB App was changed in another tab or window. This tab has stopped saving so it does not overwrite that.</p>
+        <div class="origin-notice-actions">
+          <button type="button" id="stale-tab-reload" onclick="location.reload()">Reload (use the other tab's version)</button>
+          <button type="button" id="stale-tab-keep" onclick="keepThisTabVersion()">Keep this tab's version</button>
         </div>
       </div>
       <!-- The counterpart to that banner: this one puts the session INTO the
@@ -5216,7 +5294,7 @@
 
          Stamped into the chip at boot rather than written straight into the
          markup, so the constant is the only place a release has to change. */
-      const CB_APP_VERSION = "4.8.0";
+      const CB_APP_VERSION = "4.8.1";
 
       // --- Session security (v3.2.0) -----------------------------------------
       // Storage keys, optional AES-GCM passphrase wrap, and strict import
@@ -5235,8 +5313,20 @@
       const MAX_LOGS = 500;
       const MAX_HISTORY = 200;
       const MAX_EVENTS = 500;
+      const MAX_TASK_CHARS = 2000;
       // Set by validateSessionObject, read by the import and restore messages.
       let eventsDroppedOnValidate = 0;
+      // Fields trimmed (or tasks dropped) to fit a cap — same courtesy.
+      let textTrimmedOnValidate = 0;
+
+      /* The load-side cap. Never throws: a value the app could have written
+         itself must not be able to make the whole session unloadable. */
+      function trimToCap(value, max) {
+        const s = String(value);
+        if (s.length <= max) return s;
+        textTrimmedOnValidate += 1;
+        return s.slice(0, max);
+      }
       const MAX_EVENT_NOTE_CHARS = 2000;
       // New seals use 600,000. OWASP's password-storage guidance (2023) asks for
       // at least that many rounds of PBKDF2-HMAC-SHA256. Envelopes written by
@@ -5307,6 +5397,39 @@
       let deviceSessionUnreadable = false;
       // Latest-write-wins across overlapping async saves.
       let _writeSeq = 0;
+
+      /* v4.8.1 — TWO TABS. Every tab holds the whole session in memory and
+         every save writes all of it, so two open tabs (or, on file://, two
+         copies of this file anywhere on disk — they share one storage bucket)
+         silently overwrote each other: last writer wins, the other tab's work
+         is gone. The browser fires `storage` in every OTHER tab when one writes,
+         so the tab that did not write learns it is out of date and stops.
+
+         INVARIANT: while staleTab is true nothing writes the session. Cleared
+         only by the user choosing this tab's version, or by Reset/Import, both
+         of which mean to replace what is stored. */
+      let staleTab = false;
+
+      /* Which page wrote the stored session. A reload is two documents in one
+         tab, and the old one's last save is async, so it can land after the new
+         one has booted — which looked exactly like another tab writing. Each
+         write is stamped with this page's id; sessionStorage (per tab, kept
+         across a reload) remembers the previous page's id so its late write can
+         be told apart. Only for a few seconds after boot: a duplicated tab
+         inherits sessionStorage, and must still notice the original after that. */
+      const DOC_ID_KEY = "cbappDocId";
+      const PREDECESSOR_GRACE_MS = 10000;
+      const docId = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+        b.toString(16).padStart(2, "0")
+      ).join("");
+      const docBootedAt = Date.now();
+      let predecessorDocId = null;
+      try {
+        predecessorDocId = sessionStorage.getItem(DOC_ID_KEY);
+        sessionStorage.setItem(DOC_ID_KEY, docId);
+      } catch (e) {
+        /* storage denied — every outside write then counts as another tab */
+      }
 
       function isDeviceEnvelope(obj) {
         return (
@@ -5475,7 +5598,17 @@
         } catch (e) {
           throw new Error("this browser's device key does not open it", { cause: e });
         }
-        return validateSessionObject(JSON.parse(new TextDecoder().decode(plainBuf)));
+        try {
+          return validateSessionObject(JSON.parse(new TextDecoder().decode(plainBuf)));
+        } catch (e) {
+          // The key opened it; the contents are what failed. Reported apart, so
+          // boot does not tell the user their key is gone when it is not.
+          const err = new Error(`the saved data could not be read (${e.message})`, {
+            cause: e,
+          });
+          err.keyOk = true;
+          throw err;
+        }
       }
 
       // Best-effort; Reset must stay synchronous (see performReset()).
@@ -5688,14 +5821,56 @@
         if (!rounds || salt.length !== 16 || iv.length !== 12) {
           throw new Error("Invalid envelope parameters");
         }
-        const key = await ensureSessionKey(passphrase, salt, rounds);
+        /* TRAP (v4.8.1): this used to go through ensureSessionKey() BEFORE the
+           decrypt, which caches into sessionPassphrase. A WRONG passphrase typed
+           for an Import therefore stayed cached, and the next autosave sealed
+           the browser's own session with that typo — a passphrase the user
+           never chose. Derive locally; adopt only once the decrypt AND the
+           validation have both succeeded. */
+        const key = await deriveAesKey(passphrase, salt, rounds);
         const plainBuf = await crypto.subtle.decrypt(
           { name: "AES-GCM", iv },
           key,
           b64ToBytes(envelope.ct)
         );
-        const session = JSON.parse(new TextDecoder().decode(plainBuf));
-        return validateSessionObject(session);
+        let session;
+        try {
+          session = validateSessionObject(
+            JSON.parse(new TextDecoder().decode(plainBuf))
+          );
+        } catch (e) {
+          // The passphrase was right — the tag verified. Say so, rather than
+          // letting the caller report this as a wrong passphrase.
+          const err = new Error(
+            `The passphrase is correct, but the saved data could not be read (${e.message})`,
+            { cause: e }
+          );
+          err.passphraseOk = true;
+          throw err;
+        }
+        sessionPassphrase = passphrase;
+        sessionCryptoKey = key;
+        sessionKeySalt = new Uint8Array(salt);
+        sessionKeyIterations = rounds;
+        return session;
+      }
+
+      /* Import borrows the secrets slots while it unlocks a backup. These put
+         the tab's own secrets back when the import does not go through. */
+      function snapshotSessionSecrets() {
+        return {
+          passphrase: sessionPassphrase,
+          key: sessionCryptoKey,
+          salt: sessionKeySalt,
+          iterations: sessionKeyIterations,
+        };
+      }
+
+      function restoreSessionSecrets(snap) {
+        sessionPassphrase = snap.passphrase;
+        sessionCryptoKey = snap.key;
+        sessionKeySalt = snap.salt;
+        sessionKeyIterations = snap.iterations;
       }
 
       /* One shape per kind, whichever desk the record came from. Same fields,
@@ -6042,16 +6217,15 @@
                 Number(data.zIndex)),
           minimized: !!data.minimized,
           locked: !!data.locked,
+          /* TRAP (v4.8.1): these used to assertString() the length, which THREW,
+             and the .slice() after it never ran. The app itself could write a
+             longer value (a pasted title, a huge note), so the next load
+             rejected the whole session and Reset was the only way out. A value
+             that is merely too long is trimmed and counted, never fatal. */
           name:
-            data.name === undefined
-              ? undefined
-              : (assertString(String(data.name), `${label}.name`, MAX_NAME_CHARS),
-                String(data.name).slice(0, MAX_NAME_CHARS)),
+            data.name === undefined ? undefined : trimToCap(data.name, MAX_NAME_CHARS),
           content:
-            data.content === undefined
-              ? ""
-              : (assertString(String(data.content), `${label}.content`, MAX_NOTE_CHARS),
-                String(data.content)),
+            data.content === undefined ? "" : trimToCap(data.content, MAX_NOTE_CHARS),
           isTaskWindow: !!data.isTaskWindow,
         };
         if (data.containerWidth !== undefined) {
@@ -6063,13 +6237,16 @@
           out.containerHeight = Number(data.containerHeight);
         }
         if (Array.isArray(data.tasks)) {
+          // Same rule as above: extra tasks are dropped and counted, not fatal.
           if (data.tasks.length > MAX_TASKS) {
-            throw new Error(`Invalid session: too many tasks in ${label}`);
+            textTrimmedOnValidate += data.tasks.length - MAX_TASKS;
           }
-          out.tasks = data.tasks.map((t, i) => {
+          out.tasks = data.tasks.slice(0, MAX_TASKS).map((t, i) => {
             assertPlainObject(t, `${label}.tasks[${i}]`);
-            assertString(String(t.text ?? ""), `${label}.tasks[${i}].text`, 2000);
-            return { text: String(t.text ?? "").slice(0, 2000), completed: !!t.completed };
+            return {
+              text: trimToCap(t.text ?? "", MAX_TASK_CHARS),
+              completed: !!t.completed,
+            };
           });
         } else {
           out.tasks = [];
@@ -6091,6 +6268,7 @@
        */
       function validateSessionObject(raw) {
         eventsDroppedOnValidate = 0; // per-payload, so a later import is honest
+        textTrimmedOnValidate = 0;
         assertPlainObject(raw, "session");
         for (const k of Object.keys(raw)) {
           if (isDangerousKey(k)) {
@@ -6262,6 +6440,8 @@
         // Second gate behind saveSession(): nothing may overwrite a locked
         // session's ciphertext, whatever the caller.
         if (sessionLocked) return false;
+        // Another tab wrote since this one loaded — see staleTab.
+        if (staleTab) return false;
         // A device envelope we could not open is still in storage. Writing
         // would replace the user's only copy with whatever is on screen.
         if (deviceSessionUnreadable) return false;
@@ -6275,7 +6455,8 @@
           // nothing at all is written — callers report the failure.
           payload = await encryptWithDeviceKey(session);
         }
-        const serialized = JSON.stringify(payload);
+        // `doc` rides outside the ciphertext; it names the writer, nothing more.
+        const serialized = JSON.stringify({ ...payload, doc: docId });
         if (serialized.length > MAX_SESSION_CHARS) {
           reportSaveFailure(
             "Session too large to save — save a Backup, then close or trim a window."
@@ -6288,7 +6469,7 @@
            here would then do exactly what the gate exists to prevent: overwrite
            a locked session's ciphertext with a snapshot from before the lock.
            An await is not a fence; the state has to be re-read after it. */
-        if (sessionLocked || deviceSessionUnreadable) return false;
+        if (sessionLocked || deviceSessionUnreadable || staleTab) return false;
         // Reset destroyed the key this payload was sealed with.
         if (payload.mode === "device" && epoch !== deviceKeyEpoch) return false;
         // A newer save started while this one was encrypting; it will land.
@@ -6322,6 +6503,7 @@
         label,
         okLabel,
         masked = true,
+        error = "",
       } = {}) {
         const modal = document.getElementById("pass-modal");
         const input = document.getElementById("pass-modal-input");
@@ -6342,7 +6524,9 @@
         document.getElementById("pass-modal-message").textContent = message || "";
         labelEl.textContent = label || "Passphrase";
         okBtn.textContent = okLabel || "OK";
-        errorEl.textContent = "";
+        // A retry loop passes the previous attempt's verdict here, so it is
+        // read inside the dialog instead of in a native alert() over it.
+        errorEl.textContent = error || "";
         input.value = "";
         setRevealed(false);
         const returnFocus =
@@ -6506,36 +6690,39 @@
 
       /**
        * Choose-and-confirm for a brand-new passphrase, shared by Protect and
-       * Backup so the two can't drift on rules or wording. Resolves to null on
-       * cancel *and* on any failed check — it has already told the user why,
-       * so callers just abort.
+       * Backup so the two can't drift on rules or wording. Resolves to null only on
+       * cancel; a failed check asks again inside the dialog.
        */
       async function promptNewPassphrase({ title, message, okLabel } = {}) {
-        const pass = await promptPassphrase({
-          title,
-          message,
-          label: "New passphrase (12+ characters)",
-          okLabel: "Continue",
-        });
-        if (pass === null) return null;
-        if (!pass || pass.length < MIN_NEW_PASSPHRASE_CHARS) {
-          window.alert(
-            "Use a passphrase of at least " + MIN_NEW_PASSPHRASE_CHARS + " characters."
-          );
-          return null;
+        let error = "";
+        for (;;) {
+          /* A modal retry loop: only the human typing can advance it. A short
+             or mismatched passphrase is reported inside the dialog and asked
+             again, rather than an alert() that abandoned the whole action. */
+          // eslint-disable-next-line no-await-in-loop
+          const pass = await promptPassphrase({
+            title,
+            message,
+            label: "New passphrase (12+ characters)",
+            okLabel: "Continue",
+            error,
+          });
+          if (pass === null) return null;
+          if (!pass || pass.length < MIN_NEW_PASSPHRASE_CHARS) {
+            error = `Use a passphrase of at least ${MIN_NEW_PASSPHRASE_CHARS} characters.`;
+            continue;
+          }
+          // eslint-disable-next-line no-await-in-loop
+          const again = await promptPassphrase({
+            title: "Confirm passphrase",
+            message: "Type the same passphrase again to confirm.",
+            label: "Confirm passphrase",
+            okLabel: okLabel || "OK",
+          });
+          if (again === null) return null;
+          if (pass === again) return pass;
+          error = "The passphrases did not match. Choose one and type it twice.";
         }
-        const again = await promptPassphrase({
-          title: "Confirm passphrase",
-          message: "Type the same passphrase again to confirm.",
-          label: "Confirm passphrase",
-          okLabel: okLabel || "OK",
-        });
-        if (again === null) return null;
-        if (pass !== again) {
-          window.alert("Passphrases did not match.");
-          return null;
-        }
-        return pass;
       }
 
       /**
@@ -6557,6 +6744,7 @@
         okLabel,
         cancelStatus,
       } = {}) {
+        let error = "";
         for (let attempt = 0; attempt < 3; attempt++) {
           /* Sequential on purpose, and the rule cannot know that: this is a retry
              loop around a MODAL. Attempt 2 is a response to attempt 1 having been
@@ -6569,23 +6757,21 @@
             message,
             label: "Passphrase",
             okLabel,
+            error,
           });
           if (pass === null) {
             if (cancelStatus) showStatus(cancelStatus);
             return false;
           }
           if (pass === sessionPassphrase) return true;
-          window.alert(
-            attempt < 2
-              ? "Wrong passphrase. Try again."
-              : "Wrong passphrase. Nothing was changed."
-          );
+          error = "Wrong passphrase. Try again.";
         }
-        if (cancelStatus) showStatus(cancelStatus);
+        showStatus(cancelStatus || "Wrong passphrase. Nothing was changed.");
         return false;
       }
 
       async function unlockEnvelopeWithPrompt(envelope, reason) {
+        let error = "";
         for (let attempt = 0; attempt < 3; attempt++) {
           /* As above — a modal retry loop, three attempts, one human. */
           // eslint-disable-next-line no-await-in-loop
@@ -6595,10 +6781,11 @@
               reason ||
               "This CB App session is passphrase-protected. Enter the passphrase:",
             okLabel: "Unlock",
+            error,
           });
           if (pass === null) return null; // cancelled
           if (!pass) {
-            window.alert("Passphrase cannot be empty.");
+            error = "Passphrase cannot be empty.";
             continue;
           }
           try {
@@ -6606,16 +6793,17 @@
                typed, so it cannot start before they type it. */
             // eslint-disable-next-line no-await-in-loop
             const session = await decryptSessionEnvelope(envelope, pass);
-            // sessionPassphrase / key cached inside decryptSessionEnvelope
+            // sessionPassphrase / key adopted inside decryptSessionEnvelope,
+            // and only on success.
             return session;
           } catch (e) {
-            window.alert(
-              attempt < 2
-                ? "Wrong passphrase (or corrupted data). Try again."
-                : "Wrong passphrase. Session was not loaded."
-            );
+            // Right passphrase, unreadable contents: retrying cannot help, and
+            // calling it a wrong passphrase sent people to Reset their data.
+            if (e && e.passphraseOk) throw e;
+            error = "Wrong passphrase. Try again.";
           }
         }
+        showStatus("Wrong passphrase — the session was not opened.");
         return null;
       }
 
@@ -6705,10 +6893,18 @@
           showStatus("No encrypted session found — saving resumed.");
           return;
         }
-        const session = await unlockEnvelopeWithPrompt(
-          envelope,
-          "Your CB App session is passphrase-protected. Enter the passphrase:"
-        );
+        const before = snapshotSessionSecrets();
+        let session;
+        try {
+          session = await unlockEnvelopeWithPrompt(
+            envelope,
+            "Your CB App session is passphrase-protected. Enter the passphrase:"
+          );
+        } catch (e) {
+          restoreSessionSecrets(before);
+          showStatus(`Still locked — ${e.message}. Nothing was changed.`);
+          return;
+        }
         if (!session) {
           showStatus(
             "Still locked — nothing was saved or lost. Click the banner to try again."
@@ -6719,11 +6915,17 @@
         // never saved. Restoring appends, so without this the two would merge
         // into a session that is neither. Ask before discarding it.
         if (document.querySelectorAll(WINDOW_SELECTOR).length > 0) {
-          if (
-            !window.confirm(
-              "Unlock and restore your saved session?\n\nAnything on screen now was typed while the session was locked, so it was never saved. It will be replaced by the restored session. Use Backup first if you want to keep it."
-            )
-          ) {
+          const replace = await confirmDialog({
+            title: "Unlock and restore your saved session?",
+            message:
+              "Anything on screen now was typed while the session was locked, so it was never saved. It will be replaced by the restored session. Use Backup first if you want to keep it.",
+            okLabel: "Replace and unlock",
+            danger: true,
+          });
+          if (!replace) {
+            // The decrypt adopted the passphrase; staying locked means it must
+            // not outlive this answer.
+            restoreSessionSecrets(before);
             showStatus("Still locked — nothing was changed.");
             return;
           }
@@ -6742,6 +6944,7 @@
        * session — which is the opposite of what unlocking wants.
        */
       function clearScreenForRestore() {
+        finishPendingUndo();
         document.getElementById("windows").innerHTML = "";
         ["calculator", "clock", "log", "help-window"].forEach((id) => {
           document.getElementById(id)?.remove();
@@ -6880,9 +7083,13 @@
       }
 
       /* Shown on http(s) while no passphrase is set. file:// is the enterprise
-         case and is not a shared website, so it stays quiet. Dismiss lasts for
-         this tab only — the nudge comes back on the next visit until Protect
-         is on. A same-origin script can still use the device key while this
+         case and is not a shared website, so it stays quiet.
+
+         v4.8.1: "Not now" is remembered in localStorage. Per-tab dismissal
+         (sessionStorage) brought it back on every launch of the home-screen
+         app, where it covered the first window's title bar. It is a
+         preference, not content, so it is the one plaintext value stored;
+         the Reset button clears it with everything else. A same-origin script can still use the device key while this
          is up; the notice is the practical limit of a client-only app. */
       const ORIGIN_NOTICE_DISMISS_KEY = "cbappOriginNoticeDismissed";
 
@@ -6896,7 +7103,7 @@
 
       function originNoticeDismissed() {
         try {
-          return sessionStorage.getItem(ORIGIN_NOTICE_DISMISS_KEY) === "1";
+          return localStorage.getItem(ORIGIN_NOTICE_DISMISS_KEY) === "1";
         } catch (e) {
           return false;
         }
@@ -6915,7 +7122,7 @@
 
       function dismissOriginNotice() {
         try {
-          sessionStorage.setItem(ORIGIN_NOTICE_DISMISS_KEY, "1");
+          localStorage.setItem(ORIGIN_NOTICE_DISMISS_KEY, "1");
         } catch (e) {
           /* private mode — hiding for this paint is the best we can do */
         }
@@ -7374,6 +7581,9 @@
         const navMenu = document.querySelector(".nav-menu");
         if (!navMenu) return;
         navMenu.classList.toggle("collapsed", collapsed);
+        // The token only — see the INVARIANT on setThemeClass(). Desktop never
+        // has a sheet, so this is phone-only by construction.
+        document.body.classList.toggle("nav-sheet-open", mobileUI && !collapsed);
         /* Open at the top, every time. On a short screen the sheet scrolls,
            and clicking the ☰ focuses it — which makes the browser scroll it
            into view as the sheet expands around it, landing on whatever
@@ -8781,6 +8991,61 @@
         saveSession();
       }
 
+      /* The other half of staleTab. `storage` never fires in the tab that did
+         the writing, so anything arriving here came from somewhere else. A
+         null key is localStorage.clear(), which also replaced what we hold. */
+      window.addEventListener("storage", (e) => {
+        if (e.key !== SESSION_KEY && e.key !== null) return;
+        if (e.newValue && predecessorDocId) {
+          let writer = null;
+          try {
+            writer = JSON.parse(e.newValue).doc || null;
+          } catch (err) {
+            /* not ours to judge — treat as an outside write */
+          }
+          // This tab's previous page finishing its last save after a reload.
+          if (
+            writer === predecessorDocId &&
+            Date.now() - docBootedAt < PREDECESSOR_GRACE_MS
+          ) {
+            return;
+          }
+        }
+        markTabStale();
+      });
+
+      function markTabStale() {
+        if (staleTab) return;
+        staleTab = true;
+        if (_saveTimer) {
+          clearTimeout(_saveTimer);
+          _saveTimer = null;
+        }
+        const el = document.getElementById("stale-tab-notice");
+        if (el) {
+          el.hidden = false;
+          // Keeping this tab's copy means nothing while it is locked: there is
+          // no open session here to keep.
+          const keep = document.getElementById("stale-tab-keep");
+          if (keep) keep.hidden = sessionLocked;
+        }
+      }
+
+      function clearTabStale() {
+        staleTab = false;
+        const el = document.getElementById("stale-tab-notice");
+        if (el) el.hidden = true;
+      }
+
+      /* The user chose this tab: write it, which in turn makes the OTHER tab
+         stale. Symmetric on purpose — whichever tab you are looking at, you can
+         take its side. */
+      function keepThisTabVersion() {
+        clearTabStale();
+        saveSession();
+        showStatus("Saved this tab's version. Other open CB App tabs have stopped saving.");
+      }
+
       // --- Internal stability helpers ---
       let _saveTimer = null;
       function debouncedSave(delay = 180) {
@@ -8919,7 +9184,7 @@
             <button class="sticky-reset-colors" onclick="resetStickyColors('${windowId}')" title="Reset colours to follow the theme" aria-label="Reset sticky note colours to follow the theme">Reset</button>
         </div>
     </div>
-    <textarea class="sticky-note-content" placeholder="Write something..."></textarea>
+    <textarea class="sticky-note-content" placeholder="Write something..." maxlength="${MAX_NOTE_CHARS}"></textarea>
 `;
 
         windowsContainer.appendChild(newStickyNote);
@@ -9130,6 +9395,7 @@
         // A locked session is unreadable to us but intact on disk. Writing
         // anything here destroys it, so do nothing at all until it is unlocked.
         if (sessionLocked) return;
+        if (staleTab) return;
         try {
           const session = buildSessionSnapshot();
           // v4.7.0: no plaintext path. Without a passphrase the session is
@@ -9204,7 +9470,7 @@
         <div class="window-content">
             <div class="textarea-container" style="width: 525px; height: 287px;">
                 <div class="line-numbers" id="line-numbers-${windowId}">1</div>
-                <textarea id="clipboard-${windowId}" placeholder="Paste or type your text here..." oninput="updateLineNumbers('${windowId}'); updateCounts('${windowId}');"></textarea>
+                <textarea id="clipboard-${windowId}" placeholder="Paste or type your text here..." maxlength="${MAX_NOTE_CHARS}" oninput="updateLineNumbers('${windowId}'); updateCounts('${windowId}');"></textarea>
             </div>
             <div class="note-log-input-container">
                 <input type="text" class="note-log-input" id="note-log-input-${windowId}" placeholder="Enter log description...">
@@ -9295,7 +9561,7 @@
         </div>
       <div class="task-content">
     <div class="task-input-container">
-        <input type="text" class="task-input" id="task-input-${windowId}" placeholder="Enter task...">
+        <input type="text" class="task-input" id="task-input-${windowId}" placeholder="Enter task..." maxlength="${MAX_TASK_CHARS}">
         <button class="note-log-button" onclick="addTask('${windowId}')">Add</button>
     </div>
     <div class="task-list" id="task-list-${windowId}"></div>
@@ -9320,19 +9586,19 @@
         showStatus("Task window created!");
         return newWindow;
       }
-      function clearTaskWindow(windowId) {
+      async function clearTaskWindow(windowId) {
         const taskList = document.getElementById(`task-list-${windowId}`);
         const taskInput = document.getElementById(`task-input-${windowId}`);
         // Clearing is destructive and there is no undo, so don't do it silently.
         if (taskList && taskList.children.length > 0) {
           const count = taskList.children.length;
-          if (
-            !confirm(
-              `Delete all ${count} task${count === 1 ? "" : "s"} in this list? This cannot be undone.`
-            )
-          ) {
-            return;
-          }
+          const ok = await confirmDialog({
+            title: "Clear this task list?",
+            message: `Delete all ${count} task${count === 1 ? "" : "s"} in this list? This cannot be undone.`,
+            okLabel: "Delete tasks",
+            danger: true,
+          });
+          if (!ok) return;
         }
         if (taskList) {
           taskList.innerHTML = "";
@@ -9382,10 +9648,14 @@
           showStatus("Error: Task input or list not found.");
           return;
         }
-        const taskText = taskInput.value.trim();
+        const taskText = taskInput.value.trim().slice(0, MAX_TASK_CHARS);
         if (!taskText) {
           showStatus("Task cannot be empty.");
           taskInput.focus();
+          return;
+        }
+        if (taskList.children.length >= MAX_TASKS) {
+          showStatus(`This list is full (${MAX_TASKS} tasks) — start another list.`);
           return;
         }
         taskList.appendChild(createTaskItem(windowId, taskText, false));
@@ -11612,8 +11882,65 @@ Enterprise browser
          interval — and closing one any other way left a stuck button and a
          ticker running for the life of the tab. The lit state is derived now
          and the timers hang off the instance, so stopping them here covers it. */
+      /* --- Undo (v4.8.1) ---
+         One pending action at a time. A newer one makes the older final,
+         which is how every undo toast behaves and keeps this from becoming a
+         history stack nobody asked for. `finalize` does whatever teardown
+         was deferred so the action could be taken back. */
+      const UNDO_MS = 10000;
+      let pendingUndo = null;
+      let _undoTimer = null;
+
+      function offerUndo(label, undo, finalize) {
+        finishPendingUndo();
+        pendingUndo = { undo, finalize };
+        const bar = document.getElementById("undo-bar");
+        const text = document.getElementById("undo-bar-text");
+        if (bar && text) {
+          text.textContent = label;
+          bar.hidden = false;
+        }
+        _undoTimer = setTimeout(finishPendingUndo, UNDO_MS);
+      }
+
+      // Make the pending action final. Also the way to drop it outright: Lock,
+      // Reset and Import all call this before they clear the screen, so a
+      // locked session never leaves a closed note sitting in memory.
+      function finishPendingUndo() {
+        if (_undoTimer) {
+          clearTimeout(_undoTimer);
+          _undoTimer = null;
+        }
+        const p = pendingUndo;
+        pendingUndo = null;
+        const bar = document.getElementById("undo-bar");
+        if (bar) bar.hidden = true;
+        if (p && p.finalize) p.finalize();
+      }
+
+      function undoLastAction() {
+        if (_undoTimer) {
+          clearTimeout(_undoTimer);
+          _undoTimer = null;
+        }
+        const p = pendingUndo;
+        pendingUndo = null;
+        const bar = document.getElementById("undo-bar");
+        if (bar) bar.hidden = true;
+        if (p) p.undo();
+      }
+
+      // The windows that hold the user's own writing. Tool windows (clock,
+      // calculator, log, calendar, help) are toggles whose state already
+      // survives close-and-reopen within the tab, so they close as before.
+      const UNDOABLE_CLOSE = ".window, .task-window, .sticky-note-window";
+
       function closeWindow(windowId) {
         const windowElement = document.getElementById(windowId);
+        if (windowElement && windowElement.matches(UNDOABLE_CLOSE)) {
+          closeWithUndo(windowElement);
+          return;
+        }
         if (windowElement) {
           disconnectResizeObserver(windowId);
           stopInstanceTimers(windowId);
@@ -11637,6 +11964,47 @@ Enterprise browser
           refreshChrome();
           debouncedSave(80);
         }
+      }
+
+      /* Detach rather than destroy: the element keeps its listeners, its text
+         and its ResizeObserver, so undo is a re-append. The observer is only
+         disconnected once the close is final. */
+      function closeWithUndo(windowElement) {
+        const windowId = windowElement.id;
+        const label = windowLabel(windowElement);
+        const parent = windowElement.parentNode;
+        windowElement.remove();
+        if (activeWindow === windowId) {
+          activeWindow = null;
+          const remaining = modeWindows().filter((el) => el.style.display !== "none");
+          if (remaining.length) {
+            const topMost = remaining.reduce((a, b) =>
+              (parseInt(b.style.zIndex) || 0) > (parseInt(a.style.zIndex) || 0) ? b : a
+            );
+            setActiveWindow(topMost.id);
+          }
+        }
+        refreshChrome();
+        debouncedSave(80);
+        offerUndo(
+          `${label} closed.`,
+          () => {
+            if (document.querySelectorAll(WINDOW_SELECTOR).length >= MAX_WINDOWS) {
+              showStatus(`Maximum of ${MAX_WINDOWS} windows reached — close one first, then undo.`);
+              disconnectResizeObserver(windowId);
+              return;
+            }
+            (parent && parent.isConnected ? parent : document.getElementById("windows")).appendChild(
+              windowElement
+            );
+            applyModeVisibility();
+            if (windowElement.style.display !== "none") setActiveWindow(windowId);
+            refreshChrome();
+            saveSession();
+            showStatus(`${label} restored.`);
+          },
+          () => disconnectResizeObserver(windowId)
+        );
       }
 
       let currentEditable = null;
@@ -11700,7 +12068,13 @@ Enterprise browser
           } else if (element.classList.contains("clock-title")) {
             defaultName = "Clock";
           }
-          element.textContent = element.textContent.trim() || defaultName;
+          /* Capped here, at the one place a title is typed: the load side would
+             trim it anyway, but the title on screen should match what is kept. */
+          const typed = element.textContent.trim();
+          if (typed.length > MAX_NAME_CHARS) {
+            showStatus(`Title shortened to ${MAX_NAME_CHARS} characters.`);
+          }
+          element.textContent = typed.slice(0, MAX_NAME_CHARS) || defaultName;
 
           currentEditable = null;
           saveSession();
@@ -11898,7 +12272,13 @@ Enterprise browser
             .trim()
             .split(/\s+/)
             .filter((word) => word.length > 0).length;
-          countDiv.textContent = `Words: ${words}, Characters: ${text.length}`;
+          // maxlength stops typing and pasting at the cap; say why it stopped.
+          // Programmatic writes (Paste, Search/Replace) can still exceed it, and
+          // the load side trims those rather than refusing the session.
+          countDiv.textContent =
+            text.length >= MAX_NOTE_CHARS
+              ? `Words: ${words}, Characters: ${text.length} — note is full (${MAX_NOTE_CHARS.toLocaleString()} max)`
+              : `Words: ${words}, Characters: ${text.length}`;
         }
       }
 
@@ -12146,6 +12526,7 @@ Tip: Use the Download button inside the app to preserve your open windows and no
         envelope,
         { title, message, okLabel, cancelStatus, eraseMessage } = {}
       ) {
+        let wrongError = "";
         for (let attempt = 0; attempt < 3; attempt++) {
           /* As above — a modal retry loop, three attempts, one human. */
           // eslint-disable-next-line no-await-in-loop
@@ -12154,6 +12535,7 @@ Tip: Use the Download button inside the app to preserve your open windows and no
             message,
             label: "Passphrase",
             okLabel,
+            error: wrongError,
           });
           if (pass === null) {
             showStatus(cancelStatus);
@@ -12163,7 +12545,7 @@ Tip: Use the Download button inside the app to preserve your open windows and no
              attempt, so it is downstream of a prompt no code can hurry. */
           // eslint-disable-next-line no-await-in-loop
           if (await verifyEnvelopePassphrase(envelope, pass)) return true;
-          if (attempt < 2) window.alert("Wrong passphrase. Try again.");
+          wrongError = "Wrong passphrase. Try again.";
         }
         // Escape hatch, reachable only after three genuine failures. It is
         // friction, not a second lock — a wrong passphrase three times over is
@@ -12254,6 +12636,14 @@ Tip: Use the Download button inside the app to preserve your open windows and no
             if (!(await confirmReset())) return;
           }
           performReset();
+          // The Reset button only — not Import, which also runs performReset()
+          // but is not the user asking for the defaults back.
+          try {
+            localStorage.removeItem(ORIGIN_NOTICE_DISMISS_KEY);
+          } catch (e) {
+            /* ignore */
+          }
+          syncOriginNotice();
         } catch (e) {
           console.error("Failed to reset UI:", e);
           showStatus("Failed to reset UI.");
@@ -12268,8 +12658,12 @@ Tip: Use the Download button inside the app to preserve your open windows and no
        */
       function performReset() {
         try {
+          finishPendingUndo();
           // Clear every key this app owns (not the entire origin).
           clearAllSessionStorage();
+          // Reset (and Import, which runs through here) decides what is stored
+          // from now on, so this tab is the authoritative one again.
+          clearTabStale();
           clearSessionSecrets();
           // Reset is still the way out of a session nobody can open — the gate
           // in confirmReset() asks for the passphrase and, failing that, for
@@ -12773,6 +13167,13 @@ Tip: Use the Download button inside the app to preserve your open windows and no
                     skipped === 1 ? "" : "s"
                   } skipped (${MAX_WINDOWS}-window limit).`
                 );
+              } else if (textTrimmedOnValidate) {
+                // Older builds could save past the caps; say what was cut.
+                showStatus(
+                  `Session restored — ${textTrimmedOnValidate} over-long item${
+                    textTrimmedOnValidate === 1 ? " was" : "s were"
+                  } shortened to fit.`
+                );
               } else {
                 showStatus("Session restored.");
               }
@@ -12795,7 +13196,9 @@ Tip: Use the Download button inside the app to preserve your open windows and no
                   ". Nothing was overwritten."
               );
               reportSaveFailure(
-                "Saved session is encrypted with a device key this browser no longer has — saving is off so it is not overwritten. Reset to start fresh."
+                e && e.keyOk
+                  ? "Saved session opened but its contents could not be read — saving is off so it is not overwritten. Reset to start fresh."
+                  : "Saved session is encrypted with a device key this browser no longer has — saving is off so it is not overwritten. Reset to start fresh."
               );
               refreshChrome();
               updateProtectButton();
@@ -12832,12 +13235,37 @@ Tip: Use the Download button inside the app to preserve your open windows and no
         sweepDueEvents();
       };
 
-      // No preventDefault/returnValue here on purpose: saving is synchronous
-      // and silent, so there is nothing to warn the user about, and a
+      // No preventDefault/returnValue here on purpose: saving is silent (and,
+      // since v4.7.0, asynchronous — see flushPendingSave below), so there is
+      // nothing to warn the user about, and a
       // beforeunload prompt on a scratchpad would be noise on every close.
+      /* Unconditional, and it has to stay that way: Firefox lets this save
+         finish where a reload would otherwise drop the one still in flight.
+         Since v4.7.0 it is async and can land after the NEXT page has booted;
+         the `doc` stamp is what stops that page mistaking it for another tab. */
       window.addEventListener("beforeunload", () => {
+        if (_saveTimer) {
+          clearTimeout(_saveTimer);
+          _saveTimer = null;
+        }
         saveSession();
       });
+
+      /* v4.7.0 made every save asynchronous (it encrypts), so the comment above
+         about saving being synchronous no longer holds, and iOS never fires
+         beforeunload for a home-screen app at all. Hiding the page is the
+         last moment the browser reliably gives time for: flush the pending
+         debounced save there instead of letting its timer die with the page. */
+      function flushPendingSave() {
+        if (!_saveTimer) return;
+        clearTimeout(_saveTimer);
+        _saveTimer = null;
+        saveSession();
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") flushPendingSave();
+      });
+      window.addEventListener("pagehide", flushPendingSave);
 
       const resizeObserver = new ResizeObserver(() => {
         const taskWindows = document.querySelectorAll(".task-window");
@@ -12866,12 +13294,24 @@ Tip: Use the Download button inside the app to preserve your open windows and no
         }
 
         if (textarea) {
+          // Assigning .value wipes the textarea's own Ctrl+Z history too, so
+          // this is the only way back.
+          const previous = textarea.value;
           textarea.value = "";
           updateLineNumbers(windowId);
           updateCounts(windowId);
           updateWindowSize(windowId);
           saveSession();
-          showStatus("Note cleared!");
+          if (!previous) return;
+          offerUndo("Note cleared.", () => {
+            if (!textarea.isConnected) return;
+            textarea.value = previous;
+            updateLineNumbers(windowId);
+            updateCounts(windowId);
+            updateWindowSize(windowId);
+            saveSession();
+            showStatus("Note text restored.");
+          });
         }
       }
 
@@ -12930,7 +13370,9 @@ Tip: Use the Download button inside the app to preserve your open windows and no
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          // Deferred: Safari can cancel a blob download whose URL is revoked
+          // in the same task as the click.
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
           showStatus("Encrypted backup downloaded.");
         } catch (e) {
           console.error(e);
@@ -13000,6 +13442,12 @@ Tip: Use the Download button inside the app to preserve your open windows and no
              not there. The original children live in memory; put them back. */
           const cloneHint = clone.querySelector("#empty-state .empty-hint");
           if (cloneHint) restoreEmptyHint(cloneHint);
+          // This tab's conflict with another tab is not the copy's.
+          clone.querySelector("#stale-tab-notice")?.setAttribute("hidden", "");
+          // A pending undo names a window of this tab's; neither travels.
+          clone.querySelector("#undo-bar")?.setAttribute("hidden", "");
+          const cloneUndoText = clone.querySelector("#undo-bar-text");
+          if (cloneUndoText) cloneUndoText.textContent = "";
           const cloneNotice = clone.querySelector("#origin-notice");
           if (cloneNotice) cloneNotice.hidden = true;
           // The canvas view is state, not markup. Leaving the pan/zoom
@@ -13022,7 +13470,8 @@ Tip: Use the Download button inside the app to preserve your open windows and no
               // above: syncMobileUI() decides these at boot from the screen
               // the copy is opened on, not the one it was saved from.
               "mobile-ui",
-              "has-switcher"
+              "has-switcher",
+              "nav-sheet-open"
             );
           // Same reasoning one level down: syncKeyboardInset() writes this as
           // an INLINE style on body, so it is device state that would travel
@@ -13065,7 +13514,9 @@ Tip: Use the Download button inside the app to preserve your open windows and no
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
-          URL.revokeObjectURL(url);
+          // Deferred: Safari can cancel a blob download whose URL is revoked
+          // in the same task as the click.
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
           showStatus(
             "Downloaded a blank cbapp.html — use Backup to save your notes."
           );
@@ -13086,6 +13537,13 @@ Tip: Use the Download button inside the app to preserve your open windows and no
           if (!file) return;
           const reader = new FileReader();
           reader.onload = async (e) => {
+            /* INVARIANT (v4.8.1): unlocking the backup borrows the tab's secret
+               slots. Until the import is committed by performReset() below, any
+               way out — cancel, wrong passphrase, a bad file — must hand the tab
+               its own secrets back, or the next autosave re-keys this browser's
+               session under the backup's passphrase. */
+            const secretsBefore = snapshotSessionSecrets();
+            let committed = false;
             try {
               const text = e.target.result;
               if (typeof text !== "string" || text.length > MAX_SESSION_CHARS) {
@@ -13128,13 +13586,15 @@ Tip: Use the Download button inside the app to preserve your open windows and no
                   "This backup is passphrase-protected. Enter the passphrase:",
               });
               if (!session) {
+                restoreSessionSecrets(secretsBefore);
                 showStatus("Import cancelled or passphrase incorrect.");
                 return;
               }
               // Clear UI without wiping the passphrase we just unlocked for this import.
-              const keepPass = sessionPassphrase;
+              const keep = snapshotSessionSecrets();
+              committed = true;
               performReset();
-              sessionPassphrase = keepPass;
+              restoreSessionSecrets(keep);
               loadSessionFromStorage(session);
               // Persist validated (and re-encrypted if Protect is active) form.
               const ok = await persistSessionPayload(buildSessionSnapshot());
@@ -13147,14 +13607,20 @@ Tip: Use the Download button inside the app to preserve your open windows and no
                     eventsDroppedOnValidate === 1 ? " was" : "s were"
                   } past the ${MAX_EVENTS} limit and not imported.`
                 : "";
+              const trimmed = textTrimmedOnValidate
+                ? ` ${textTrimmedOnValidate} over-long item${
+                    textTrimmedOnValidate === 1 ? " was" : "s were"
+                  } shortened to fit.`
+                : "";
               showStatus(
                 ok
-                  ? keepPass
-                    ? `Session imported — this browser is now protected with that passphrase.${dropped}`
-                    : `Session imported (validated).${dropped}`
+                  ? keep.passphrase
+                    ? `Session imported — this browser is now protected with that passphrase.${dropped}${trimmed}`
+                    : `Session imported (validated).${dropped}${trimmed}`
                   : "Session imported but failed to re-save."
               );
             } catch (err) {
+              if (!committed) restoreSessionSecrets(secretsBefore);
               console.error(err);
               showStatus(
                 "Failed to import session" +
@@ -13246,43 +13712,22 @@ Tip: Use the Download button inside the app to preserve your open windows and no
         // announcement that survives being away from the tab, and #status
         // erases itself after three seconds.
         showTimerAlert(windowId);
-        // Flash the tab title, because the most likely reason you set a timer
+        // Mark the tab title, because the most likely reason you set a timer
         // is that you're looking at something else.
+        //
+        // v4.8.1: a steady title for everyone, not a 20-blink flash with a
+        // reduced-motion opt-out. Flashing is the wrong default for an alert
+        // whose card and chime already carry the message, and the CSS
+        // reduced-motion block cannot reach document.title anyway.
         if (_titleFlash) clearInterval(_titleFlash);
+        _titleFlash = null;
         const originalTitle = "CB App";
-        // The CSS reduced-motion block can't reach document.title, so this
-        // 14-second flash was the one piece of motion that ignored the
-        // preference outright. The alert card already carries the message; a
-        // settled title is enough.
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          document.title = "⏰ Timer finished";
-          const restore = () => {
-            document.title = originalTitle;
-            window.removeEventListener("focus", restore);
-          };
-          window.addEventListener("focus", restore);
-        } else {
-        let on = false;
-        let ticks = 0;
-        _titleFlash = setInterval(() => {
-          on = !on;
-          document.title = on ? "⏰ Timer finished" : originalTitle;
-          if (++ticks >= 20) {
-            clearInterval(_titleFlash);
-            _titleFlash = null;
-            document.title = originalTitle;
-          }
-        }, 700);
-        const stopFlash = () => {
-          if (_titleFlash) {
-            clearInterval(_titleFlash);
-            _titleFlash = null;
-          }
+        document.title = "⏰ Timer finished";
+        const restore = () => {
           document.title = originalTitle;
-          window.removeEventListener("focus", stopFlash);
+          window.removeEventListener("focus", restore);
         };
-        window.addEventListener("focus", stopFlash);
-        }
+        window.addEventListener("focus", restore);
 
         // No OS notification. It needed a permission this app never asks for,
         // browsers drop it under file:// without a service worker, and on a
@@ -13520,7 +13965,9 @@ Tip: Use the Download button inside the app to preserve your open windows and no
         canvas.height = 64;
         const ctx = canvas.getContext("2d");
         ctx.font = "48px serif";
-        ctx.fillText("🍽️", 8, 48);
+        // The same glyph as the alert card, so the tab and the card read as
+        // one announcement. (It was a knife and fork.)
+        ctx.fillText("⏰", 8, 48);
         link.href = canvas.toDataURL();
       }
 

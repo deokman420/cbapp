@@ -2,7 +2,7 @@
 
 > A self-contained, offline-first multi-window productivity app that runs as a single HTML file.
 
-**Version:** `v4.8.0`  
+**Version:** `v4.8.1`  
 **Released:** October 22, 2026  
 **Size:** ~707 KB (single file)  
 **License:** Provided as-is
@@ -90,7 +90,7 @@ block whose only job is to fail if it ever does.
 
 ## Getting Started
 
-- **Primary file:** [`cbapp.html`](cbapp.html) — The complete application (v4.8.0)
+- **Primary file:** [`cbapp.html`](cbapp.html) — The complete application (v4.8.1)
 
 Simply save the file and open it in your browser.
 
@@ -110,6 +110,7 @@ No installation or server required.
 - [Getting Started](#getting-started)
 - [Keyboard Shortcuts](#keyboard-shortcuts)
 - [Recommended Usage](#recommended-usage-enterprise-browser)
+- [What's New in v4.8.1](#whats-new-in-v481)
 - [What's New in v4.8.0](#whats-new-in-v480)
 - [What's New in v4.7.0](#whats-new-in-v470)
 - [What's New in v4.2.0 – v4.6.4](#whats-new-in-v420--v464)
@@ -207,6 +208,16 @@ Resizing also changed: the browser's native corner ran at the wrong speed once
 a zoom existed, so a custom grip replaces it everywhere. That also restores
 resizing on touch devices, which never had it — the native corner is unusable
 with a finger and was already disabled there.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full list.
+
+---
+
+## What's New in v4.8.1
+
+**Fixes for ways to lose notes, plus Undo.**
+
+A title, note or task that went past its length cap could stop the whole session from opening. Now the over-long item is shortened instead, and the editor stops typing at each cap. A mistyped passphrase on an encrypted import no longer changes this browser's session key. A second tab open on the same session stops saving and asks which version to keep, so the two tabs no longer overwrite each other. Closing a window or clearing a note can be undone for 10 seconds. Passphrase errors now appear inside the dialog instead of in browser pop-ups.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list.
 
@@ -531,7 +542,7 @@ The release notes for doing that work are in `.claude/skills/deploy-cbapp/SKILL.
 
 ```
 cbapp/
-├── cbapp.html                 # The complete application (v4.8.0)
+├── cbapp.html                 # The complete application (v4.8.1)
 ├── vercel.json                # Static deploy (no build) and security headers
 ├── package.json               # Lint and Playwright scripts
 ├── playwright.config.ts
@@ -558,4 +569,4 @@ This project is provided as-is for internal and personal use.
 
 ---
 
-**CB App v4.8.0** — A self-contained productivity workspace that just works.
+**CB App v4.8.1** — A self-contained productivity workspace that just works.

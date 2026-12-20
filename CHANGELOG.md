@@ -7,6 +7,52 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [4.8.1] - 2026-12-20
+
+### Fixed
+
+- A title, note or task longer than its cap made the next load fail. The
+  status line then blamed the device key, and the session would not open.
+  The load path now shortens an over-long value instead of rejecting the
+  whole session, and says how many items it shortened. The editor stops
+  typing at each cap: title 200, note 800,000 and task 2,000 characters,
+  and 500 tasks per list.
+- A wrong passphrase on an encrypted import changed this browser's session
+  key. The button still read "Protect", but storage was re-sealed under the
+  mistyped passphrase, and the next load asked for it. The key now changes
+  only after the backup decrypts and validates. A failed or cancelled import
+  leaves the session exactly as it was, and so does a failed unlock.
+- Two tabs open on the same session overwrote each other, and the last one
+  to save won. When another tab or window writes the session, this tab now
+  stops saving and offers two choices: reload with the other version, or
+  keep this tab's version.
+- A pending edit is saved when the tab is hidden or closed, not only on the
+  next keystroke pause.
+- A reload's last save can now land after the new page has started. The new
+  page no longer mistakes it for another tab.
+
+### Changed
+
+- Closing a note, task list or sticky note, and clearing a note, can be
+  undone for 10 seconds from a bar near the top (near the bottom on a phone).
+- Wrong passphrases, passphrases that are too short, and confirmations that
+  do not match now show inside the passphrase dialog, which stays open.
+  Clearing a task list and replacing an unsaved screen on unlock use the
+  app's own confirm dialog instead of the browser's.
+- "Not now" on the website passphrase notice is remembered across tabs and
+  visits; the Reset button brings the notice back. The notice is hidden
+  while the phone toolbar sheet is open, so it no longer covers the sheet.
+- The countdown tab icon is a clock (⏰), not a plate. A finished timer sets
+  a steady "⏰ Timer finished" title until the tab is focused, and no longer
+  flashes it.
+- Backup and Download keep their file URL alive for a minute instead of
+  revoking it at once, so slow browsers finish the download.
+- The repo has a `.vercelignore` that deploys only `cbapp.html` and
+  `vercel.json`. Before this, the skill notes, tests, scripts and changelog
+  were all served from cbapp.phbeks.com.
+
+---
+
 ## [4.8.0] - 2026-10-22
 
 ### Security
