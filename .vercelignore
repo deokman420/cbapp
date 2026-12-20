@@ -1,0 +1,7 @@
+# Deploy only the app. The Vercel CLI ignores .gitignore and uploads every
+# file in the directory, untracked ones included; without this the deploy
+# skill, tests and scripts were all served from cbapp.phbeks.com, and a stray
+# playwright-report/index.html would become a same-origin page.
+/*
+!/cbapp.html
+!/vercel.json

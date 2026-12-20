@@ -82,7 +82,7 @@ async function openFresh(page: Page) {
   // Everything non-deterministic, held still. The status toast is the loud
   // one — it appears on almost every action and fades on its own timer, so
   // without this a baseline captures whatever the toast happened to be doing.
-  // #origin-notice is the v4.8.0 http(s) banner. It is tab state (dismissed
+  // #origin-notice is the v4.8.0 http(s) banner. It is a preference (dismissed
   // or not), not a layout of the desk, and the committed shots are win32
   // baselines from before it existed. Hold it out, and dismiss it so a
   // later click cannot land on it.

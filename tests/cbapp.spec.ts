@@ -12,7 +12,12 @@ const URL = '/cbapp.html';
    exist only inside the browser context. */
 declare function persistSessionPayload(session: unknown): Promise<boolean>;
 declare function buildSessionSnapshot(): unknown;
+declare function loadSession(skipConfirm?: boolean): Promise<void>;
+declare function encryptForExport(session: unknown, passphrase: string): Promise<unknown>;
+declare let sessionPassphrase: string | null;
+declare function finishPendingUndo(): void;
 declare let sessionLocked: boolean;
+declare let booted: boolean;
 // v4.4.0: the calculator's unit-aware engine, and the one write that sets a
 // window's home position. Both are exercised directly by the suites at the
 // end of this file.
@@ -178,7 +183,8 @@ async function confirmInApp(page: Page, title?: RegExp, accept = true) {
 }
 
 /**
- * v4.8.0 shows #origin-notice on http(s) until this tab dismisses it. It sits
+ * v4.8.0 shows #origin-notice on http(s) until it is dismissed (per tab in
+ * 4.8.0, remembered since 4.8.1; each test gets a fresh context). It sits
  * over the corner the lock button and the phone sheet use, so the rest of the
  * suite dismisses it the way a person clicks "Not now". Tests of the notice
  * itself go through goto and leave it up.
@@ -380,9 +386,11 @@ test.describe('CB App — core windows', () => {
     await win.locator('.task-delete').first().click();
     await expect(win.locator('.task-item')).toHaveCount(1);
 
-    const unqueue = installDialogQueue(page, [true]);
+    // v4.8.1: the app's own confirm, not window.confirm().
     await win.locator('.clear-note-button').click();
-    unqueue();
+    await expect(page.locator('#confirm-modal')).toHaveClass(/open/);
+    await expect(page.locator('#confirm-modal-title')).toHaveText(/Clear this task list/i);
+    await page.locator('#confirm-modal-ok').click();
     await expect(win.locator('.task-item')).toHaveCount(0);
 
     await win.locator('.close-task').click();
@@ -1296,6 +1304,11 @@ test.describe('CB App — windows belong to the mode they were created in', () =
     await page.evaluate(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (window as any).saveSession = () => {};
+    });
+    // A save already in flight (the device envelope is encrypted async) can
+    // still land after the neutering; let it, before planting over it.
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
       const raw = buildSessionSnapshot() as any;
       for (const k of Object.keys(raw)) {
         if (raw[k] && typeof raw[k] === 'object') delete raw[k].mode;
@@ -1700,7 +1713,9 @@ test.describe('CB App — a frozen window says so', () => {
 });
 
 test.describe('CB App — session persistence & security edits', () => {
-  test('a normal website shows the passphrase notice until this tab dismisses it', async ({
+  // v4.8.1: "Not now" is remembered across tabs and visits (it came back on
+  // every launch of the home-screen app), and Reset brings it back.
+  test('a normal website shows the passphrase notice until it is dismissed', async ({
     page,
     context,
   }) => {
@@ -1717,20 +1732,20 @@ test.describe('CB App — session persistence & security edits', () => {
     const again = await context.newPage();
     await again.goto(URL);
     await expectBooted(again);
-    await expect(again.locator('#origin-notice')).toBeVisible();
+    await expect(again.locator('#origin-notice')).toBeHidden();
     await again.close();
+    await page.evaluate(() => loadSession(true));
+    await expect(notice).toBeVisible();
   });
 
   test('a new passphrase shorter than 12 characters is refused', async ({ page }) => {
     await openFresh(page);
-    const messages: string[] = [];
-    page.on('dialog', async (dialog) => {
-      messages.push(dialog.message());
-      await dialog.accept();
-    });
     await clickNavId(page, '#protect-toggle');
     await enterPassphrase(page, 'too-short-1', /Protect this session/i);
-    await expect.poll(() => messages.join('\n')).toMatch(/at least 12 characters/);
+    // v4.8.1: refused inside the dialog, which asks again rather than closing.
+    await expect(page.locator('#pass-modal-error')).toHaveText(/at least 12 characters/);
+    await expect(page.locator('#pass-modal')).toHaveClass(/open/);
+    await page.locator('#pass-modal-cancel').click();
     await expect(page.locator('#pass-modal')).not.toHaveClass(/open/);
     await expect(page.locator('#protect-toggle')).toHaveText(/^Protect$/i);
   });
@@ -2188,11 +2203,11 @@ test.describe('CB App — session persistence & security edits', () => {
 
     // The banner is the way back in, without a reload. The scratch window
     // typed while locked was never saved, so unlocking asks before replacing it.
-    const uConfirm = installDialogQueue(page, [true]);
     await page.locator('#locked-banner').click();
     await enterPassphrase(page, 'lock-pass-7ok');
-    await page.waitForTimeout(300);
-    uConfirm();
+    // v4.8.1: the app's own confirm, not window.confirm().
+    await expect(page.locator('#confirm-modal')).toHaveClass(/open/);
+    await page.locator('#confirm-modal-ok').click();
     await expect(page.locator('#locked-banner')).toBeHidden();
     await expect(page.locator('#protect-toggle')).toHaveText(/Unprotect/i);
     await expect(page.locator('.window textarea').first()).toHaveValue(
@@ -2248,11 +2263,11 @@ test.describe('CB App — session persistence & security edits', () => {
     ).toBe(stored);
 
     // The banner takes the passphrase and the sealed desk comes back.
-    const uConfirm = installDialogQueue(page, [true]);
     await page.locator('#locked-banner').click();
     await enterPassphrase(page, 'corner-pass-1');
-    await page.waitForTimeout(300);
-    uConfirm();
+    // v4.8.1: the app's own confirm, not window.confirm().
+    await expect(page.locator('#confirm-modal')).toHaveClass(/open/);
+    await page.locator('#confirm-modal-ok').click();
     await expect(page.locator('#locked-banner')).toBeHidden();
     await expect(page.locator('#session-lock')).toBeVisible();
     await expect(page.locator('.window textarea').first()).toHaveValue(
@@ -6655,5 +6670,210 @@ test.describe('CB App — three things seen, not driven (v4.6.3)', () => {
       );
     });
     expect(aligned).toBeLessThan(2);
+  });
+});
+
+/**
+ * v4.8.1 — fixes from the 2026-12 review. Each of the first four was a way to
+ * lose data that the suite could not see, reproduced first and then fixed.
+ */
+test.describe('CB App — v4.8.1 review fixes', () => {
+  const longSession = (overrides: Record<string, unknown>) => ({
+    theme: 'dark-mode',
+    window1: {
+      position: { left: '40', top: '40' },
+      width: 557,
+      height: 429,
+      content: 'still-here',
+      name: 'Note',
+      isTaskWindow: false,
+      locked: false,
+      minimized: false,
+      tasks: [],
+      ...overrides,
+    },
+  });
+
+  test('an over-long title, note or task written by an older build still loads, trimmed', async ({
+    page,
+  }) => {
+    await openFresh(page);
+    // Written straight to storage: older builds could save values past the
+    // caps, and the load side used to reject the whole session for it.
+    await page.evaluate(async (s) => {
+      await persistSessionPayload(s);
+      // Or the reload's own save writes this tab's empty screen over it.
+      booted = false;
+    }, longSession({ name: 'T'.repeat(250), content: 'x'.repeat(800_005) }));
+    await page.evaluate(async () => {
+      await persistSessionPayload({
+        theme: 'dark-mode',
+        window2: {
+          position: { left: '40', top: '40' },
+          isTaskWindow: true,
+          name: 'Tasks',
+          tasks: Array.from({ length: 502 }, (_, i) => ({
+            text: i === 0 ? 't'.repeat(2001) : `task ${i}`,
+            completed: false,
+          })),
+        },
+      });
+      booted = false;
+    });
+    await page.reload();
+    await expectBooted(page);
+    await expect(page.locator('.task-window')).toHaveCount(1);
+    await expect(page.locator('.task-item')).toHaveCount(500);
+    expect(
+      ((await page.locator('.task-item span').first().textContent()) || '').length
+    ).toBe(2000);
+    await expect(page.locator('#save-warning')).toBeHidden();
+
+    await page.evaluate(async (s) => {
+      await persistSessionPayload(s);
+      // Or the reload's own save writes this tab's empty screen over it.
+      booted = false;
+    }, longSession({ name: 'T'.repeat(250), content: 'x'.repeat(800_005) }));
+    await page.reload();
+    await expectBooted(page);
+    await expect(page.locator('.window')).toHaveCount(1);
+    expect(((await page.locator('.window-title').textContent()) || '').length).toBe(200);
+    expect((await page.locator('.window textarea').inputValue()).length).toBe(800_000);
+    await expect(page.locator('#save-warning')).toBeHidden();
+  });
+
+  test('the editor caps what can be typed, so the cap is never reached by accident', async ({
+    page,
+  }) => {
+    await openFresh(page);
+    await clickNav(page, { tooltip: 'New Note' });
+    await expect(page.locator('.window textarea')).toHaveAttribute('maxlength', '800000');
+    await page.locator('.window .edit-window').first().click();
+    await page.keyboard.insertText('R'.repeat(250));
+    await page.keyboard.press('Enter');
+    expect(((await page.locator('.window-title').textContent()) || '').length).toBe(200);
+    await clickNav(page, { tooltip: 'New Task List' });
+    await expect(page.locator('.task-window .task-input')).toHaveAttribute('maxlength', '2000');
+    await page.locator('.window textarea').first().fill('after-rename');
+    await forceSave(page);
+    await page.waitForTimeout(400);
+    await page.reload();
+    await expectBooted(page);
+    await expect(page.locator('.window textarea')).toHaveValue('after-rename');
+  });
+
+  test('a wrong passphrase for an import does not re-key this browser’s session', async ({
+    page,
+  }) => {
+    await openFresh(page);
+    await clickNav(page, { tooltip: 'New Note' });
+    await page.locator('.window textarea').fill('my-real-notes');
+    await forceSave(page);
+    await expectDeviceEnvelope(page, 'my-real-notes');
+
+    const backup = await page.evaluate(async () =>
+      JSON.stringify(await encryptForExport(buildSessionSnapshot(), 'right-pass-12'))
+    );
+    const tmp = path.join(os.tmpdir(), `cbapp-wrongpass-${Date.now()}.json`);
+    fs.writeFileSync(tmp, backup, 'utf8');
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      clickNav(page, { tooltip: 'Import Session File' }),
+    ]);
+    await chooser.setFiles(tmp);
+    await enterPassphrase(page, 'typo-pass', /Unlock session/);
+    // Refused inside the dialog, which stays open for another try.
+    await expect(page.locator('#pass-modal-error')).toHaveText(/Wrong passphrase/);
+    await page.locator('#pass-modal-cancel').click();
+    await expect.poll(() => statusText(page)).toMatch(/Import cancelled/i);
+
+    expect(await page.evaluate(() => sessionPassphrase)).toBeNull();
+    await page.locator('.window textarea').fill('my-real-notes, edited');
+    await forceSave(page);
+    await expectDeviceEnvelope(page, 'my-real-notes, edited');
+    await page.reload();
+    await expectBooted(page);
+    await expect(page.locator('#pass-modal')).not.toHaveClass(/open/);
+    await expect(page.locator('.window textarea')).toHaveValue('my-real-notes, edited');
+  });
+
+  test('a second tab stops saving instead of overwriting the first', async ({ context }) => {
+    const a = await context.newPage();
+    const b = await context.newPage();
+    await openFresh(a);
+    await openFresh(b);
+    await clickNav(a, { tooltip: 'New Note' });
+    await a.locator('.window textarea').fill('typed-in-tab-A');
+    await forceSave(a);
+    await expectDeviceEnvelope(a, 'typed-in-tab-A');
+
+    // B learned that A wrote, and says so instead of writing over it.
+    await expect(b.locator('#stale-tab-notice')).toBeVisible();
+    const fromA = await a.evaluate(() => localStorage.getItem('notepadSession'));
+    await clickNav(b, { tooltip: 'New Note' });
+    await b.locator('.window textarea').fill('typed-in-tab-B');
+    await forceSave(b);
+    await b.waitForTimeout(500);
+    expect(await b.evaluate(() => localStorage.getItem('notepadSession'))).toBe(fromA);
+
+    // Taking B's side is a real choice, and it hands the notice to A.
+    await b.locator('#stale-tab-keep').click();
+    await expect(b.locator('#stale-tab-notice')).toBeHidden();
+    await expect(a.locator('#stale-tab-notice')).toBeVisible();
+    await a.reload();
+    await expectBooted(a);
+    await expect(a.locator('.window textarea')).toHaveValue('typed-in-tab-B');
+  });
+
+  test('closing a note and clearing its text can both be undone', async ({ page }) => {
+    await openFresh(page);
+    await clickNav(page, { tooltip: 'New Note' });
+    const area = page.locator('.window textarea');
+    await area.fill('do-not-lose-me');
+    await page.locator('.window .clear-note-button').click();
+    await expect(area).toHaveValue('');
+    await expect(page.locator('#undo-bar')).toBeVisible();
+    await page.locator('#undo-bar-button').click();
+    await expect(area).toHaveValue('do-not-lose-me');
+
+    await page.locator('.window .close-window').click();
+    await expect(page.locator('.window')).toHaveCount(0);
+    await expect(page.locator('#undo-bar-text')).toHaveText(/closed/i);
+    await page.locator('#undo-bar-button').click();
+    await expect(page.locator('.window textarea')).toHaveValue('do-not-lose-me');
+    await forceSave(page);
+    await page.waitForTimeout(400);
+    await page.reload();
+    await expectBooted(page);
+    await expect(page.locator('.window textarea')).toHaveValue('do-not-lose-me');
+  });
+
+  test('a close that is not undone is final', async ({ page }) => {
+    await openFresh(page);
+    await clickNav(page, { tooltip: 'New Note' });
+    await page.locator('.window textarea').fill('gone-for-good');
+    await page.locator('.window .close-window').click();
+    await page.evaluate(() => finishPendingUndo());
+    await expect(page.locator('#undo-bar')).toBeHidden();
+    await page.waitForTimeout(400);
+    await page.reload();
+    await expectBooted(page);
+    await expect(page.locator('.window')).toHaveCount(0);
+  });
+
+  test('the passphrase notice stays out of the open toolbar sheet on a phone', async ({
+    page,
+    isMobile,
+    viewport,
+  }) => {
+    test.skip(!phoneShaped(isMobile, viewport), 'phone layout only');
+    await page.goto(URL);
+    await expectBooted(page);
+    const notice = page.locator('#origin-notice');
+    await expect(notice).toBeVisible();
+    await page.locator('nav.nav-menu .nav-toggle').click();
+    await expect(notice).toBeHidden();
+    await page.locator('nav.nav-menu .nav-toggle').click();
+    await expect(notice).toBeVisible();
   });
 });
